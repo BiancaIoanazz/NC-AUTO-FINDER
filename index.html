@@ -1,0 +1,265 @@
+
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NC Auto Finder 2026</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1220;color:#edf3ff;font-family:Arial,sans-serif}
+main{max-width:950px;margin:auto;padding:30px 18px}
+header{margin-bottom:25px}
+header small{color:#55dfbd;font-weight:bold;letter-spacing:2px}
+h1{font-size:36px;margin:12px 0}
+p{color:#aab9cf;line-height:1.5}
+.panel{background:#152238;border:1px solid #293d59;border-radius:17px;padding:24px;margin-bottom:20px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:17px}
+label{display:block;color:#b9c9df;font-size:13px;margin-bottom:8px}
+input,select{width:100%;padding:14px;border-radius:9px;border:1px solid #344a68;background:#0d192b;color:white;font-size:15px}
+button{padding:13px 17px;border:0;border-radius:9px;font-weight:bold;cursor:pointer;margin:8px 5px 0 0}
+.primary{background:#55dfbd;color:#08251f}
+.secondary{background:#304461;color:white}
+.result{display:none;background:#102e32;border:1px solid #3c8475;padding:22px;border-radius:15px;margin-top:20px}
+.result.show{display:block}
+.code{font-size:42px;font-weight:bold;color:#64e5c4;margin:12px 0}
+.desc{line-height:1.6;color:#d4e4f2}
+.tag{display:inline-block;background:#294c4b;padding:7px 10px;border-radius:20px;font-size:12px;margin:5px 4px 5px 0}
+.warning{color:#ffda8b;font-size:13px;margin-top:15px;line-height:1.5}
+.history{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:11px 8px;border-bottom:1px solid #30415b}
+th{color:#55dfbd}
+a{color:#64baff}
+.hidden{display:none}
+@media(max-width:600px){.grid{grid-template-columns:1fr}h1{font-size:29px}.code{font-size:32px}.panel{padding:17px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<small>NC AUTO FINDER · 2026</small>
+<h1>Identificare cod NC auto</h1>
+<p>Identifică automat codul NC pentru autoturisme după cilindree, combustibil și starea vehiculului.</p>
+</header>
+
+<section class="panel">
+<h2>Date autoturism</h2>
+<div class="grid">
+<div>
+<label>Combustibil / propulsie</label>
+<select id="fuel" onchange="updateFields()">
+<option value="petrol">Benzină</option>
+<option value="diesel">Diesel</option>
+<option value="hev-p">Hibrid benzină (HEV)</option>
+<option value="hev-d">Hibrid diesel (HEV)</option>
+<option value="phev-p">Plug-in hybrid benzină</option>
+<option value="phev-d">Plug-in hybrid diesel</option>
+<option value="electric">Electric 100%</option>
+<option value="other">Alt tip de motor</option>
+</select>
+</div>
+<div>
+<label>Starea autoturismului</label>
+<select id="condition">
+<option value="new">Nou</option>
+<option value="used">Rulat / second-hand</option>
+</select>
+</div>
+<div id="ccField">
+<label>Capacitate cilindrică (cm³)</label>
+<input id="cc" type="number" min="1" placeholder="Exemplu: 1968">
+</div>
+</div>
+<button class="primary" onclick="identify()">IDENTIFICĂ CODUL NC</button>
+<button class="secondary" onclick="resetForm()">Resetează</button>
+
+<div id="result" class="result">
+<div>COD NC IDENTIFICAT</div>
+<div id="code" class="code"></div>
+<div id="description" class="desc"></div>
+<div id="tags"></div>
+<button class="primary" onclick="copyCode()">Copiază codul</button>
+<div id="warning" class="warning"></div>
+</div>
+</section>
+
+<section class="panel">
+<h2>Istoric căutări</h2>
+<p>Căutările sunt salvate automat în browser.</p>
+<button class="secondary" onclick="exportExcel()">Export Excel</button>
+<button class="secondary" onclick="clearHistory()">Șterge istoricul</button>
+<div style="overflow-x:auto;margin-top:15px">
+<table class="history">
+<thead><tr><th>Data</th><th>Combustibil</th><th>Stare</th><th>Cilindree</th><th>Cod NC</th></tr></thead>
+<tbody id="history"></tbody>
+</table>
+</div>
+</section>
+
+<footer>
+<p>Sursa unică: <a href="https://www.tariffnumber.com/2026/cars" target="_blank">TariffNumber 2026 – Cars</a></p>
+<p>Instrument orientativ. Clasificarea finală trebuie verificată în funcție de caracteristicile tehnice ale vehiculului.</p>
+</footer>
+</main>
+
+<script>
+const SOURCE="https://www.tariffnumber.com/2026/cars";
+
+const data={
+petrol:[
+[1000,"870321","Motor cu aprindere prin scânteie, cilindree de maximum 1.000 cm³."],
+[1500,"870322","Motor cu aprindere prin scânteie, cilindree peste 1.000 și maximum 1.500 cm³."],
+[3000,"870323","Motor cu aprindere prin scânteie, cilindree peste 1.500 și maximum 3.000 cm³."],
+[Infinity,"870324","Motor cu aprindere prin scânteie, cilindree peste 3.000 cm³."]
+],
+diesel:[
+[1500,"870331","Motor diesel, cilindree de maximum 1.500 cm³."],
+[2500,"870332","Motor diesel, cilindree peste 1.500 și maximum 2.500 cm³."],
+[Infinity,"870333","Motor diesel, cilindree peste 2.500 cm³."]
+]
+};
+
+const alternative={
+"hev-p":{
+new:["87034010","Vehicul cu motor pe benzină și motor electric, hibrid, neîncărcabil la priză. Nou."],
+used:["87034090","Vehicul cu motor pe benzină și motor electric, hibrid, neîncărcabil la priză. Rulat."]
+},
+"hev-d":{
+all:["87035000","Vehicul cu motor diesel și motor electric, hibrid, neîncărcabil la priză."]
+},
+"phev-p":{
+new:["87036010","Vehicul hibrid benzină și electric, încărcabil prin conectare la o sursă externă. Nou."],
+used:["87036090","Vehicul hibrid benzină și electric, încărcabil prin conectare la o sursă externă. Rulat."]
+},
+"phev-d":{
+all:["87037000","Vehicul cu motor diesel și electric, încărcabil prin conectare la o sursă externă."]
+},
+electric:{
+new:["87038010","Vehicul propulsat exclusiv de motor electric. Nou."],
+used:["87038090","Vehicul propulsat exclusiv de motor electric. Rulat."]
+},
+other:{
+all:["87039000","Vehicul cu alt tip de motor, conform descrierii poziției tarifare."]
+}
+};
+
+const fuelNames={
+petrol:"Benzină",diesel:"Diesel","hev-p":"Hibrid benzină",
+"hev-d":"Hibrid diesel","phev-p":"Plug-in benzină",
+"phev-d":"Plug-in diesel",electric:"Electric",other:"Alt motor"
+};
+
+function updateFields(){
+const f=document.getElementById("fuel").value;
+document.getElementById("ccField").classList.toggle(
+"hidden",!["petrol","diesel"].includes(f)
+);
+}
+
+function identify(){
+const f=document.getElementById("fuel").value;
+const condition=document.getElementById("condition").value;
+const cc=Number(document.getElementById("cc").value);
+let code="",description="",note="";
+
+if(f==="petrol"||f==="diesel"){
+if(!Number.isFinite(cc)||cc<=0){
+alert("Introdu capacitatea cilindrică validă.");
+return;
+}
+const range=data[f].find(x=>cc<=x[0]);
+code=range[1]+(condition==="new"?
+(f==="petrol"&&range[1]==="870323"?"19":"10"):"90");
+
+description=range[2];
+note="Clasificare conform combustibilului, cilindreei și stării vehiculului.";
+}else{
+const item=alternative[f];
+const selected=item[condition]||item.all;
+code=selected[0];
+description=selected[1];
+note=item.all?
+"Sursa prezintă un singur cod pentru această categorie, fără diferențiere nou/rulat.":
+"Codul este selectat în funcție de starea vehiculului.";
+}
+
+const state=condition==="new"?"Nou":"Rulat";
+document.getElementById("code").textContent=code;
+document.getElementById("description").textContent=description;
+document.getElementById("tags").innerHTML=
+`<span class="tag">${fuelNames[f]}</span>
+<span class="tag">${state}</span>
+<span class="tag">${["petrol","diesel"].includes(f)?cc+" cm³":"Fără cilindree aplicabilă"}</span>`;
+document.getElementById("warning").textContent=note+
+" Verifică descrierea completă în sursa TariffNumber înainte de declararea vamală.";
+document.getElementById("result").classList.add("show");
+
+let history=JSON.parse(localStorage.getItem("ncHistory")||"[]");
+history.unshift({
+date:new Date().toLocaleString("ro-RO"),
+fuel:fuelNames[f],state,cc:["petrol","diesel"].includes(f)?cc:"-",
+code,description
+});
+history=history.slice(0,200);
+localStorage.setItem("ncHistory",JSON.stringify(history));
+renderHistory();
+}
+
+function renderHistory(){
+const history=JSON.parse(localStorage.getItem("ncHistory")||"[]");
+document.getElementById("history").innerHTML=history.map(x=>
+`<tr><td>${escapeHtml(x.date)}</td>
+<td>${escapeHtml(x.fuel)}</td>
+<td>${escapeHtml(x.state)}</td>
+<td>${escapeHtml(String(x.cc))}</td>
+<td><b>${escapeHtml(x.code)}</b></td></tr>`
+).join("");
+}
+function escapeHtml(s){
+return String(s).replace(/[&<>"']/g,c=>({
+"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+}[c]));
+}
+async function copyCode(){
+await navigator.clipboard.writeText(document.getElementById("code").textContent);
+alert("Cod NC copiat!");
+}
+function resetForm(){
+document.getElementById("fuel").value="petrol";
+document.getElementById("condition").value="new";
+document.getElementById("cc").value="";
+document.getElementById("result").classList.remove("show");
+updateFields();
+}
+function clearHistory(){
+if(confirm("Ștergi tot istoricul?")){
+localStorage.removeItem("ncHistory");
+renderHistory();
+}
+}
+function exportExcel(){
+const history=JSON.parse(localStorage.getItem("ncHistory")||"[]");
+if(!history.length){alert("Nu există căutări salvate.");return;}
+const headers=["Data","Combustibil","Stare","Cilindree","Cod NC","Descriere"];
+const rows=history.map(x=>[x.date,x.fuel,x.state,x.cc,x.code,x.description]);
+const xml=`<?xml version="1.0"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+<Worksheet ss:Name="Istoric NC"><Table>
+${[headers,...rows].map(row=>"<Row>"+row.map(v=>
+`<Cell><Data ss:Type="String">${escapeHtml(v)}</Data></Cell>`
+).join("")+"</Row>").join("")}
+</Table></Worksheet></Workbook>`;
+const blob=new Blob([xml],{type:"application/vnd.ms-excel"});
+const a=document.createElement("a");
+a.href=URL.createObjectURL(blob);
+a.download="NC_Auto_Finder_2026.xls";
+a.click();
+URL.revokeObjectURL(a.href);
+}
+renderHistory();
+updateFields();
+</script>
+</body>
+</html>
